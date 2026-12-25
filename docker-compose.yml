@@ -1,0 +1,38 @@
+x-api: &api
+  build: ./backend
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgres://krikbuzz:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/krikbuzz
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@krikbuzz.live}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: krikbuzz
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: krikbuzz
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U krikbuzz], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+  api1: *api
+  api2: *api
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api1, api2]
+
+volumes:
+  pgdata:
