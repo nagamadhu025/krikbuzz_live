@@ -12,6 +12,8 @@ export function createHub(server: Server, bus: Bus, db: Db) {
   const presence = new Map<string, { count: number; at: number }>();
   let service: MatchService;
   let lastSeq = 0;
+  // Kept from the bus so 50 fans joining at once don't queue behind the ball loop.
+  let latestState: Message | null = null;
   let chain: Promise<unknown> = Promise.resolve();
 
   function send(c: Client, m: Message, raw = JSON.stringify(m)) {
@@ -43,6 +45,7 @@ export function createHub(server: Server, bus: Bus, db: Db) {
       }
       lastSeq = Math.max(lastSeq, seq);
     }
+    if (m.type === 'state') latestState = m;
     broadcast(m);
   }
   bus.subscribe((m) => { chain = chain.then(() => deliver(m)).catch((e) => console.error('[hub]', e.message)); });
@@ -67,16 +70,22 @@ export function createHub(server: Server, bus: Bus, db: Db) {
     ws.on('pong', () => (c.alive = true));
     try {
       if (since !== null) {
-        const missed = await ballsSince(db, since);
-        // Long histories go out in batches, waiting for the socket to drain between them.
-        for (let n = 0; n < missed.length && ws.readyState === WebSocket.OPEN; n++) {
-          c.lastSent = missed[n].seq;
-          if (n % 200 === 199) await new Promise((done) => ws.send(JSON.stringify(missed[n]), done));
-          else ws.send(JSON.stringify(missed[n]));
+        let cursor = since, count = 0;
+        // Page through history so a long replay never sits in memory all at once.
+        while (ws.readyState === WebSocket.OPEN) {
+          const page = await ballsSince(db, cursor, 500);
+          if (!page.length) break;
+          for (const ball of page.slice(0, -1)) send(c, ball);
+          const last = page[page.length - 1];
+          c.lastSent = last.seq;
+          await new Promise((done) => ws.send(JSON.stringify(last), done));
+          cursor = last.seq;
+          count += page.length;
+          if (page.length < 500) break;
         }
-        send(c, { type: 'caughtup', matchId: MATCH_ID, count: missed.length });
+        send(c, { type: 'caughtup', matchId: MATCH_ID, count });
       }
-      send(c, { type: 'state', matchId: MATCH_ID, state: stateView(await service.current()) });
+      send(c, latestState ?? { type: 'state', matchId: MATCH_ID, state: stateView(await service.current()) });
       c.live = true;
       for (const m of c.buffer.splice(0)) send(c, m);
     } catch (e) {

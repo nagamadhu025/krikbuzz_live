@@ -26,10 +26,33 @@ function Manhattan({ innings, overs }: { innings: Innings; overs: number }) {
   );
 }
 
+/** Cumulative runs, over by over, so a chase can be compared with the first innings. */
+function RunRace({ match, state }: { match: MatchInfo; state: MatchState }) {
+  const lines = state.innings.map((i) => {
+    let total = 0;
+    return { number: i.number, short: match.teams.find((t) => t.id === i.battingTeam)!.short, totals: [0, ...i.overs.map((o) => (total += o.runs))] };
+  });
+  const max = Math.max(50, ...lines.map((l) => l.totals.at(-1)!));
+  const point = (runs: number, over: number) => `${(over / state.maxOvers) * 312 + 4},${96 - (runs / max) * 88}`;
+  return (
+    <section>
+      <h3>Run race</h3>
+      <figure className="race">
+        <svg viewBox="0 0 320 100" role="img" aria-label={lines.map((l) => `${l.short} ${l.totals.at(-1)} runs after ${l.totals.length - 1} overs`).join(', ')}>
+          <line x1="4" y1="96" x2="316" y2="96" />
+          {lines.map((l) => <polyline key={l.number} className={`n${l.number}`} points={l.totals.map(point).join(' ')} />)}
+        </svg>
+        <figcaption>{lines.map((l) => <span key={l.number} className={`n${l.number}`}>{l.short} {l.totals.at(-1)}</span>)}</figcaption>
+      </figure>
+    </section>
+  );
+}
+
 export function Scorecard({ match, state }: { match: MatchInfo; state: MatchState }) {
   if (!state.innings.length) return <p className="empty">The scorecard fills in from the first ball.</p>;
   return (
     <div className="scorecards">
+      <RunRace match={match} state={state} />
       {[...state.innings].reverse().map((i) => (
         <section key={i.number}>
           <h3>{match.teams.find((t) => t.id === i.battingTeam)!.name}<span>{i.runs}/{i.wickets} <small>in {i.oversText}</small></span></h3>

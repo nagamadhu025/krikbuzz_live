@@ -28,6 +28,8 @@ export function useMatch() {
   const [scoreVersion, setScoreVersion] = useState(0);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [bursts, setBursts] = useState<{ key: number; reaction: string }[]>([]);
+  const burstKey = useRef(0);
   const lastSeq = useRef<number | null>(null);
 
   const addChat = useCallback((m: ChatMessage) =>
@@ -90,6 +92,12 @@ export function useMatch() {
           case 'chat': addChat(m.message); break;
           case 'summary': setSummaries((s) => [m.summary, ...s].slice(0, 2)); break;
           case 'leaderboard': setScoreVersion((v) => v + 1); break;
+          case 'reaction': {
+            const key = ++burstKey.current;
+            setBursts((b) => [...b.slice(-14), { key, reaction: m.reaction }]);
+            window.setTimeout(() => setBursts((b) => b.filter((x) => x.key !== key)), 1800);
+            break;
+          }
           case 'presence': setWatching(m.watching); break;
         }
       };
@@ -126,5 +134,5 @@ export function useMatch() {
     return () => window.clearTimeout(t);
   }, [caughtUp]);
 
-  return { match, state, balls, summaries, chat, addChat, status, watching, caughtUp, latest, scoreVersion, error, retryNow: () => setAttempt((a) => a + 1) };
+  return { bursts, match, state, balls, summaries, chat, addChat, status, watching, caughtUp, latest, scoreVersion, error, retryNow: () => setAttempt((a) => a + 1) };
 }

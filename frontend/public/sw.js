@@ -1,5 +1,5 @@
 // App shell for offline use. The scorecard itself is saved in localStorage by the app.
-const CACHE = 'krikbuzz-v1';
+const CACHE = 'krikbuzz-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

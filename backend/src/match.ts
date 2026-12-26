@@ -23,9 +23,9 @@ export function toBall(row: Row) {
   };
 }
 
-export async function ballsSince(db: Db, since: number) {
+export async function ballsSince(db: Db, since: number, limit?: number) {
   const rows = await db.query<Row>(
-    `SELECT seq, data, commentary, commentary_source FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq`, [MATCH_ID, since]);
+    `SELECT seq, data, commentary, commentary_source FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq${limit ? ` LIMIT ${Math.trunc(limit)}` : ''}`, [MATCH_ID, since]);
   return rows.map(toBall);
 }
 

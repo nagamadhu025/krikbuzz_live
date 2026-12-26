@@ -33,6 +33,9 @@ export async function createPush(db: Db) {
     async remove(endpoint: string) {
       await db.query(`DELETE FROM push_subscriptions WHERE endpoint = $1`, [endpoint]);
     },
+    async send(s: Subscription, title: string, body: string) {
+      await webpush.sendNotification(s, JSON.stringify({ title, body }), { TTL: 60 }).catch((e) => console.warn('[push]', e.message));
+    },
     async notify(title: string, body: string) {
       const rows = await db.query<{ endpoint: string; data: string }>(`SELECT endpoint, data FROM push_subscriptions`);
       await Promise.allSettled(rows.map((r) =>

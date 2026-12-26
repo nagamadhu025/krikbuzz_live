@@ -135,3 +135,29 @@ test('a long history replays completely', async () => {
   seqs.forEach((s, i) => assert.equal(s, i + 1));
   client.ws.close();
 });
+
+test('crowd reactions reach other fans', async () => {
+  const token = await signup();
+  const messages: any[] = [];
+  const ws = new WebSocket(`ws://${base}/ws?matchId=demo`);
+  ws.on('message', (d) => messages.push(JSON.parse(String(d))));
+  await sleep(200);
+  assert.equal((await api('/matches/demo/react', { reaction: 'fire' }, token)).status, 202);
+  assert.equal((await api('/matches/demo/react', { reaction: '<script>' }, token)).status, 400);
+  await sleep(100);
+  assert.ok(messages.some((m) => m.type === 'reaction' && m.reaction === 'fire'));
+  ws.close();
+});
+
+test('50 fans receive every ball, in order, within a second', async () => {
+  const since = (await api('/matches')).body.matches[0].seq;
+  const fans = Array.from({ length: 50 }, () => listen(since));
+  await sleep(1500);
+  for (const fan of fans) {
+    const balls = fan.balls();
+    assert.ok(balls.length >= 6);
+    balls.forEach((b, i) => assert.equal(b.seq, since + 1 + i));
+    for (const b of balls.slice(2)) assert.ok(b.receivedAt - Date.parse(b.at) < 1000);
+    fan.ws.close();
+  }
+});

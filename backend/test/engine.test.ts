@@ -57,3 +57,12 @@ test('word-list moderation', () => {
   for (const bad of ['you are an idiot', 'f.u.c.k this', 'ch00tiya umpire', 'kill yourself', 'fuuuuck']) assert.ok(locallyAbusive(bad), bad);
   for (const ok of ['What a shot!', 'Scunthorpe assist', 'kill it in the death overs', 'class batting by Kabir']) assert.ok(!locallyAbusive(ok), ok);
 });
+
+test('Ask: economy and strike rate come from the scorecard', () => {
+  const s = emptyState(1, 20);
+  for (let seq = 1; seq <= 24; seq++) applyDelivery(s, nextDelivery(s, seq % 2 ? 'four' : 'one'), seq);
+  for (const q of ['Who has the best economy?', 'Who has the best strike rate?']) {
+    const answer = answerQuery(s, route(q)!);
+    assert.match(answer, /has the best/);
+  }
+});

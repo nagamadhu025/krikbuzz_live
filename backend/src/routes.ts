@@ -12,11 +12,13 @@ import { isAbusive } from './ai/moderation.js';
 import { ask } from './ai/ask.js';
 import { llmName } from './ai/llm.js';
 
+export const REACTIONS = ['fire', 'clap', 'wow', 'heartbreak'] as const;
 const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(200),
   password: z.string().min(6, 'Use at least 6 characters.').max(200),
   name: z.string().trim().min(1, 'Enter your name.').max(40),
 });
+const DUMMY_HASH = `00:${'0'.repeat(128)}`;
 const loginSchema = z.object({ email: z.string().trim().toLowerCase(), password: z.string().max(200) });
 
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler =>
@@ -47,8 +49,12 @@ export function routes(db: Db, bus: Bus, match: MatchService, push: Push) {
   }));
   r.post('/auth/login', authLimit, handle(async (req, res) => {
     const body = loginSchema.parse(req.body);
+    // A second, per-account limit slows password guessing.
+    if (!(await bus.allow(`login:${req.ip}:${body.email}`, 20, 60_000))) return res.status(429).json({ error: 'Too many attempts. Wait a minute.' });
     const [row] = await db.query<User & { password_hash: string }>(`SELECT * FROM users WHERE email = $1`, [body.email]);
-    if (!row || !(await verifyPassword(body.password, row.password_hash))) return res.status(401).json({ error: 'Email or password is wrong.' });
+    // Hash even for unknown emails, so response time doesn't reveal which accounts exist.
+    const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH);
+    if (!row || !ok) return res.status(401).json({ error: 'Email or password is wrong.' });
     const user: User = { id: row.id, email: row.email, name: row.name, role: row.role };
     res.json({ token: issueToken(user), user });
   }));
@@ -131,6 +137,12 @@ export function routes(db: Db, bus: Bus, match: MatchService, push: Push) {
     res.status(201).json({ message });
   }));
 
+  m.post('/react', auth, limit('react', 10, 5_000, 'Easy! Wait a moment.'), handle(async (req, res) => {
+    const { reaction } = z.object({ reaction: z.enum(REACTIONS) }).parse(req.body);
+    await bus.publish({ type: 'reaction', matchId: MATCH_ID, reaction });
+    res.status(202).json({ ok: true });
+  }));
+
   m.post('/ask', auth, limit('ask', 20, 60_000, 'Too many questions. Wait a minute.'), handle(async (req, res) => {
     const { question } = z.object({ question: z.string().trim().min(1, 'Ask a question first.').max(200) }).parse(req.body);
     res.json(await ask(await match.current(), question));
@@ -149,7 +161,10 @@ export function routes(db: Db, bus: Bus, match: MatchService, push: Push) {
   const endpoint = z.string().max(1000).refine(isPushEndpoint, 'Unsupported push service.');
   r.get('/push/key', (_req, res) => void res.json({ publicKey: push.publicKey }));
   r.post('/push/subscribe', auth, handle(async (req, res) => {
-    await push.save(z.object({ endpoint, keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) }).parse(req.body));
+    const subscription = z.object({ endpoint, keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) }).parse(req.body);
+    await push.save(subscription);
+    // Proves delivery straight away instead of making the fan wait for a wicket.
+    void push.send(subscription, 'Wicket alerts are on', 'We will buzz you when the next wicket falls.');
     res.status(201).json({ ok: true });
   }));
   r.post('/push/unsubscribe', auth, handle(async (req, res) => {

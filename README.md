@@ -4,7 +4,7 @@ A real-time cricket match centre: ball-by-ball scoring, over predictions, fan ch
 An always-live demo match (`demo`) is bowled by the built-in simulator, one ball every 2 seconds, looping forever.
 
 ![Desktop](docs/desktop.png)
-<img src="docs/mobile.png" alt="Mobile" width="300" />
+<img src="docs/mobile.png" alt="Mobile screens" width="800" />
 
 ## Quick start
 
@@ -20,6 +20,23 @@ cd frontend && npm ci && npm run dev                              # http://local
 
 The admin account is `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `backend/.env`. Set a password before first start if you copied the example.
 
+**Windows PowerShell** (run one line at a time, in two terminals):
+
+```powershell
+# terminal 1
+cd backend
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+npm ci
+npm run dev
+
+# terminal 2
+cd frontend
+npm ci
+npm run dev
+```
+
+If scripts are disabled, use `npm.cmd` instead of `npm`.
+
 **Turn on AI:** put one of `GEMINI_API_KEY`, `GROQ_API_KEY` or `OPENROUTER_API_KEY` in `backend/.env` and restart.
 
 **PWA, offline and wicket alerts** need the production build:
@@ -29,7 +46,18 @@ cd frontend && npm run build
 cd ../backend && npm run build && STATIC_DIR=../frontend/dist npm start   # http://localhost:4000
 ```
 
-**Scaled setup** (Postgres, Redis, two API instances behind nginx): `cp -n .env.example .env`, edit it, then `docker compose up --build` and open http://localhost:8080.
+In PowerShell, from the project folder:
+
+```powershell
+cd frontend
+npm run build
+cd ../backend
+npm run build
+$env:STATIC_DIR="../frontend/dist"
+npm start
+```
+
+**Scaled setup** (Postgres, Redis, two API instances behind nginx): copy `.env.example` to `.env` if it is missing, edit it, then `docker compose up --build` and open http://localhost:8080.
 
 ## Architecture
 
@@ -78,9 +106,10 @@ flowchart LR
 | `GET`, `POST /api/matches/:id/chat` | POST: fan | 429 over 5 per 10s, 422 if abusive |
 | `POST /api/matches/:id/ask` | fan | `{question}` gives `{answer}` |
 | `POST /api/matches/:id/simulate` | **admin** | `{count?: 1-30, outcome?: "six"\|"wicket"\|...}` |
+| `POST /api/matches/:id/react` | fan | `{reaction: fire, clap, wow or heartbreak}` |
 | `WS /ws?matchId=demo&since=seq` | none | replays missed balls, then live |
 
-WebSocket message types: `ball`, `state`, `commentary`, `chat`, `summary`, `leaderboard`, `presence`, `caughtup`.
+WebSocket message types: `ball`, `state`, `commentary`, `chat`, `summary`, `leaderboard`, `presence`, `caughtup`, `reaction`.
 
 **Rules as implemented**
 
@@ -88,37 +117,49 @@ WebSocket message types: `ball`, `state`, `commentary`, `chat`, `summary`, `lead
 - A prediction is accepted for any over that hasn't started; the app offers the next one. It scores 10 for the right bucket and 3 for a neighbouring bucket. Overs never bowled are voided.
 - `seq` keeps increasing when the demo starts a new game.
 
-## Requirement checklist
+## Evaluation map
 
-| Item | Where |
+| Area | What to look at |
 | --- | --- |
-| M1 Auth and roles | `auth.ts`; role is read from the database on each request |
-| M2 Live feed | `engine/state.ts`, `match.ts` |
-| M3 Realtime and replay | `hub.ts` |
-| M4 Predictions and leaderboard | `predictions.ts`, `routes.ts` |
-| M5 Chat, rate limit, moderation | `routes.ts`, `bus.ts`, `ai/moderation.ts` |
-| M6 Commentary and Ask | `ai/commentary.ts`, `ai/ask.ts` |
-| M7 Product quality | responsive layout, loading/empty/error states, keyboard tabs, live regions, reduced motion |
-| G1 Redis scale-out | `bus.ts`, `docker-compose.yml`, `test/scale.mjs` |
-| G2 Innings summary | `ai/summary.ts` |
-| Bonus | wicket push (`push.ts`), offline scorecard (`sw.js`), voice Ask (`Ask.tsx`, where the browser supports it) |
+| Auth and roles | scrypt hashes, signed tokens, role read from the database on every request, per-account login limit, security headers |
+| Live feed and data model | `seq` per match, one reducer (`engine/state.ts`) for scorecard, predictions and Ask |
+| Realtime | `hub.ts`: buffered then paged replay; 50-fan test and `test/load.mjs` |
+| Predictions | locked at the first ball of the over, one per fan per over (database constraint), 10 / 3 scoring |
+| Fan chat | 5 per 10s (shared across instances), word list plus LLM moderation |
+| AI features | commentary checked against ball data, Ask composes numbers from storage only, innings summary |
+| Engineering | contract, unit and AI tests, CI, this README, loading/empty/error states, keyboard and screen-reader support |
+| Bonus | wicket push with confirmation, installable offline PWA, voice Ask |
+
+Extras: live crowd reactions, admin match controls in the app, run race chart, sticky mini score, share score.
 
 ## Tests
 
 ```bash
-cd backend && npm test
+cd backend
+npm test
 ```
 
-14 tests cover the REST and WebSocket contract, replay order, sub-second delivery, locking and scoring, 422/429, the AI paths against a stand-in LLM server, and 30,000 simulated balls against cricket invariants.
+The tests cover the REST and WebSocket contract, 50 simultaneous fans, replay order, locking and scoring, 422/429, the AI paths against a stand-in LLM server, and 30,000 simulated balls against cricket invariants.
+
+Check a running server, including a live link:
+
+```bash
+node test/load.mjs https://your-app.onrender.com
+```
+
+It connects 50 fans, drops and reconnects 10 of them, and fails on any missed ball or a spread over 1 second.
 `test/scale.mjs` checks two live instances sharing Postgres and Redis.
 
-**Not yet verified:** a real LLM provider key, the Docker images, push delivery and voice input on a physical phone.
+**Not yet verified:** a real LLM provider key, the Docker images, a deployed link, and push and voice on a physical phone.
 
 ## Deploy
 
 `render.yaml` and the root `Dockerfile` run API and web as one service with Postgres. In Render: New, Blueprint, pick the repo, then enter `ADMIN_PASSWORD` and an LLM key.
 To host the frontend separately, set `VITE_API_URL` at build time and `CORS_ORIGIN` on the API.
-Free hosts sleep when idle; open the site before a demo.
+Render's free web service sleeps after 15 idle minutes and takes about a minute to wake, so point an uptime monitor at `/api/health` while being evaluated.
+Its free Postgres expires 30 days after creation.
+
+After deploying: run the load test, ask a question, send an abusive chat message, turn on wicket alerts and install the app from your phone.
 
 ## Push to GitHub
 

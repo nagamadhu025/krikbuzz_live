@@ -2,6 +2,7 @@ services:
   - type: web
     name: krikbuzz-live
     runtime: docker
+    region: singapore
     plan: free
     healthCheckPath: /api/health
     envVars:
@@ -13,4 +14,5 @@ services:
         fromDatabase: { name: krikbuzz-db, property: connectionString }
 databases:
   - name: krikbuzz-db
+    region: singapore
     plan: free

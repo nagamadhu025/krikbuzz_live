@@ -9,7 +9,7 @@ import { complete, llmEnabled, parseJson } from './llm.js';
 export const INTENTS = [
   'score', 'top_scorer', 'top_wicket_taker', 'run_rate', 'required', 'wickets', 'overs', 'extras', 'sixes', 'fours',
   'partnership', 'last_wicket', 'this_over', 'last_over', 'batting_now', 'bowling_now', 'batter', 'bowler',
-  'best_over', 'teams', 'venue', 'result', 'unanswerable',
+  'best_over', 'best_economy', 'best_strike_rate', 'dot_balls', 'teams', 'venue', 'result', 'unanswerable',
 ] as const;
 export type Intent = (typeof INTENTS)[number];
 export interface Query { intent: Intent; player?: string; team?: string; innings?: 1 | 2 }
@@ -25,6 +25,7 @@ const VOCAB = new Set((
   'extras extra wides sixes six fours four boundaries boundary hit hits partnership last latest previous recent first second 1st 2nd innings ' +
   'team teams playing play venue stadium ground where result won winner won by from his her their its with economy strike figures ' +
   'fall fell out got dismissed striker crease there been made make off conceded given gave ' +
+  'economical economy strike rate dot dots tight tightest fastest ' +
   'mumbai monsoon mum bengaluru blaze blr marine lines arena').split(/\s+/));
 
 const clean = (q: string) => q.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -53,6 +54,9 @@ export function route(question: string): Query | null {
   const as = (intent: Intent): Query => ({ intent, player, team, innings });
 
   if (/\b(where|venue|stadium|ground)\b/.test(q)) return as('venue');
+  if (!player && /\b(best|lowest|tightest|most)\b.*\beconom/.test(q)) return as('best_economy');
+  if (!player && /\b(best|highest|fastest|top)\b.*\bstrike rate\b/.test(q)) return as('best_strike_rate');
+  if (/\bdots?( balls?)?\b/.test(q) && !player) return as('dot_balls');
   if (/\b(top|highest|most|best|leading)\b.*\b(scor|runs|batter|batsman)/.test(q) && !/\bover\b/.test(q)) return as('top_scorer');
   if (/\b(top|highest|most|best|leading)\b.*\b(wicket|bowler|bowling figures)/.test(q)) return as('top_wicket_taker');
   if (/\b(best|highest|biggest|most)\b.*\bover\b/.test(q)) return as('best_over');
@@ -167,6 +171,22 @@ export function answerQuery(s: MatchState, q: Query): string {
       const all = scope.flatMap((i) => i.overs.map((o) => ({ ...o, team: i.battingTeam })));
       const o = all.reduce((a, b) => (b.runs > a.runs ? b : a));
       return `The most expensive over was over ${o.over} to ${name(o.team)}: ${o.runs} runs off ${o.bowler}.`;
+    }
+    case 'best_economy': {
+      const qualified = bowlers.filter((b) => b.balls >= 6);
+      if (!qualified.length) return 'No bowler has completed an over yet.';
+      const best = qualified.reduce((a, b) => (b.runs / b.balls < a.runs / a.balls ? b : a));
+      return `${best.name} has the best economy: ${runRate(best.runs, best.balls)} an over, ${figures(best)}.`;
+    }
+    case 'best_strike_rate': {
+      const qualified = batters.filter((b) => b.balls >= 6);
+      if (!qualified.length) return 'No batter has faced six balls yet.';
+      const best = qualified.reduce((a, b) => (b.runs / b.balls > a.runs / a.balls ? b : a));
+      return `${best.name} has the best strike rate: ${Math.round((best.runs * 1000) / best.balls) / 10}, with ${bat(best)}.`;
+    }
+    case 'dot_balls': {
+      const n = one.overs.length ? one.thisOver.filter((l) => l === '0').length : 0;
+      return `${name(one.battingTeam)} have played ${plural(n, 'dot ball')} in over ${one.overs.at(-1)!.over}.`;
     }
     case 'batting_now': {
       const at = [current.striker, current.nonStriker].filter(Boolean).map((n) => {

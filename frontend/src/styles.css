@@ -183,6 +183,65 @@ dialog label { font-weight: 600; font-size: .9rem; }
 .skeleton.tall { height: 300px; }
 @keyframes shimmer { to { background-position: -150% 0; } }
 
+/* Team badge */
+.badge { display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 6px; font: 900 1rem/1.5 var(--display); vertical-align: 1px; }
+.badge.mum { background: var(--marigold); color: var(--ink); }
+.badge.blr { background: var(--rani); color: #fff; }
+
+/* Crowd reactions */
+.reactions { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px 0; }
+.reactions > button { min-height: 46px; border-radius: 99px; background: var(--card); font-size: 1.4rem; box-shadow: 0 2px 0 var(--line); transition: transform .12s; }
+.reactions > button:active { transform: scale(.9); }
+.reactions .form-error { grid-column: 1 / -1; text-align: center; }
+.floaters { position: absolute; inset: auto 0 100% 0; height: 0; z-index: 6; pointer-events: none; }
+.floaters span { position: absolute; bottom: -40px; font-size: 2rem; animation: float 1.8s ease-out forwards; }
+@keyframes float { from { transform: translateY(0) scale(.6); } to { transform: translateY(-150px) scale(1.2); opacity: 0; } }
+
+.admin { margin: 10px 12px 0; padding: 10px 14px; border-radius: 14px; background: var(--ink); color: #fff; }
+.admin summary { font-weight: 700; cursor: pointer; }
+.admin div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.admin div button { flex: 1 1 70px; min-height: 44px; border-radius: 10px; background: #ffffff1f; font-weight: 700; }
+.admin .form-error { color: #ff9cc4; }
+
+.mini { position: fixed; z-index: 9; top: 0; left: 0; right: 0; display: flex; justify-content: center; align-items: baseline; gap: 14px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--night); color: #fff; font-size: .9rem; }
+.mini strong { font: 900 1.4rem var(--display); color: var(--marigold); }
+
+.actions { display: flex; justify-content: center; gap: 10px; padding: 16px 12px; }
+.actions button { min-height: 44px; padding: 6px 18px; border-radius: 99px; border: 2px solid var(--line); background: var(--card); font-weight: 700; }
+
+.race svg { width: 100%; display: block; margin-top: 8px; }
+.race line { stroke: var(--line); }
+.race polyline { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.race polyline.n1 { stroke: var(--night-2); }
+.race polyline.n2 { stroke: var(--rani); stroke-dasharray: 7 5; }
+.race figcaption { display: flex; gap: 16px; font-weight: 700; font-size: .9rem; }
+.race figcaption .n1 { color: var(--night-2); }
+.race figcaption .n2 { color: var(--rani); }
+
+/* Phones: other tabs get a short scoreboard so their content is on screen */
+@media (max-width: 1023px) {
+  .hero.compact { padding: 8px 16px 12px; }
+  .hero.compact .fixture, .hero.compact .players, .hero.compact .figures { display: none; }
+  .hero.compact .score { font-size: 3.6rem; }
+  .hero.compact .situation { margin-top: 0; font-size: .9rem; }
+  .hero.compact .over { margin-top: 8px; }
+  .hero.compact .over h2 { display: none; }
+  .hero.compact .chip { min-width: 32px; height: 32px; font-size: 1rem; }
+  .hero.compact .over ol { gap: 6px; }
+  .chat { height: max(300px, calc(100dvh - 450px)); }
+  input { font-size: 16px; }
+}
+@media (max-width: 360px) {
+  .top { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .top h1 { font-size: 1.35rem; }
+  .top h1 span { font-size: .95rem; margin-left: 4px; }
+  .status { font-size: 0; }
+  .ghost, .solid { padding: 4px 9px; font-size: .85rem; }
+  .figures { gap: 12px; }
+  .chip { min-width: 34px; height: 34px; }
+  .buckets strong { font-size: 1.2rem; }
+}
+
 @media (min-width: 1024px) {
   main { padding: 16px 20px 40px; }
   .hero { border-radius: 24px; padding: 20px 28px 24px; display: grid; grid-template-columns: 1.15fr 1fr; column-gap: 40px; align-content: start; }
@@ -196,7 +255,9 @@ dialog label { font-weight: 600; font-size: .9rem; }
   .switcher button[aria-pressed='true'] { background: var(--card); color: var(--ink); }
   .panel, .panel.on { display: none; }
   .panel.wide-on { display: block; }
-  .tabs { display: none; }
+  .tabs, .mini { display: none; }
+  .reactions { max-width: 420px; margin: 0 auto; }
+  .admin { margin: 12px 0 0; }
   .chat { height: 620px; }
   .toast { bottom: 24px; }
 }

@@ -11,6 +11,7 @@ import { Chat } from './components/Chat';
 import { Ask } from './components/Ask';
 import { AuthDialog } from './components/AuthDialog';
 import { Icon } from './components/Icon';
+import { AdminPanel, AppActions, MiniScore, Reactions } from './components/Extras';
 
 const TABS = [
   { id: 'live', label: 'Live' }, { id: 'card', label: 'Scorecard' }, { id: 'predict', label: 'Predict' },
@@ -34,6 +35,7 @@ export default function App() {
     setTab(t);
     if (t === 'live' || t === 'card') setLeft(t);
     if (t === 'chat' || t === 'ask') setRight(t);
+    window.scrollTo({ top: 0 });
   };
   function arrows(e: KeyboardEvent) {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -89,7 +91,10 @@ export default function App() {
           </div>
         ) : (
           <>
-            <Scoreboard match={m.match} state={m.state} latest={m.latest} />
+            <MiniScore match={m.match} state={m.state} />
+            <Scoreboard match={m.match} state={m.state} latest={m.latest} compact={tab !== 'live'} />
+            <Reactions bursts={m.bursts} session={session} needLogin={needLogin} />
+            {session?.user.role === 'admin' && <AdminPanel session={session} />}
             <div className="columns">
               <div className="column">
                 {switcher([['live', 'Ball by ball'], ['card', 'Scorecard']], left, setLeft)}
@@ -105,6 +110,7 @@ export default function App() {
                 <section {...panel('ask', right === 'ask')}><Ask session={session} needLogin={needLogin} /></section>
               </div>
             </div>
+            <AppActions match={m.match} state={m.state} />
           </>
         )}
       </main>

@@ -28,7 +28,7 @@ function Moment({ ball }: { ball: Ball | null }) {
   );
 }
 
-export function Scoreboard({ match, state, latest }: { match: MatchInfo; state: MatchState; latest: Ball | null }) {
+export function Scoreboard({ match, state, latest, compact }: { match: MatchInfo; state: MatchState; latest: Ball | null; compact: boolean }) {
   const i = state.innings.at(-1);
   const team = (id: string) => match.teams.find((t) => t.id === id)!;
   if (!i) return <section className="hero"><p>The first ball is moments away.</p></section>;
@@ -39,9 +39,10 @@ export function Scoreboard({ match, state, latest }: { match: MatchInfo; state: 
   const extraBalls = i.thisOver.filter((l) => /wd|nb/.test(l)).length;
 
   return (
-    <section className="hero" aria-label="Live scoreboard">
+    <section className={compact ? 'hero compact' : 'hero'} aria-label="Live scoreboard">
       <Moment ball={latest} />
       <p className="fixture">
+        <b className={`badge ${i.battingTeam}`}>{team(i.battingTeam).short}</b>
         {team(i.battingTeam).name} <span>batting against {team(i.bowlingTeam).name}</span>
       </p>
       <div className="scoreline">
